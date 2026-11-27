@@ -72,6 +72,7 @@ export const counterpicksByTargetId: Record<HeroId, HeroCounterpick[]> = {
   shabeck: [],
   sol: [],
   solina: [],
+  tades: [],
   tania: [],
   taros: [],
   telfer: [],

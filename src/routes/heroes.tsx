@@ -125,6 +125,7 @@ const skillTagMeta = {
   "increase-self-penetration": { label: "Self PEN Up" },
   "increase-self-speed": { label: "Self Speed Up" },
   "join-attack": { label: "Assist Attack" },
+  "on-death": { label: "On Death" },
   "percent-damage": { label: "Percent Damage" },
   "prevent-revive": { label: "Prevent Revive" },
   "reduce-attack": { label: "ATK Down" },
@@ -231,7 +232,7 @@ const skillTagGroups: SkillTagGroup[] = [
   },
   {
     color: "#48d5cf",
-    label: "Survival",
+    label: "Survival & Death",
     tags: [
       "shield",
       "damage-cap",
@@ -241,6 +242,7 @@ const skillTagGroups: SkillTagGroup[] = [
       "revive-self",
       "revive-ally",
       "prevent-revive",
+      "on-death",
     ],
   },
   {

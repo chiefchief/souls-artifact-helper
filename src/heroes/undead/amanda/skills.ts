@@ -29,7 +29,7 @@ export const amanda: Hero = {
       name: "Sacrificed Soul",
       description:
         "Upon death (activates even during an enemy's continuous attack), reduce the Energy of all enemies by 50. (once per battle)",
-      tags: ["reduce-energy"],
+      tags: ["reduce-energy", "on-death"],
     },
     {
       id: "amanda_soul_collector",

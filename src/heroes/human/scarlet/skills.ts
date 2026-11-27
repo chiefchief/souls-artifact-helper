@@ -48,7 +48,7 @@ export const scarlet: Hero = {
       description:
         "Upon death (activates even during enemy's continuous attack), heals all remaining allies by 25% of their max HP and applies a buff that increases Dodge Rate by 60% for 3 turns.",
       statBonus: [{ stat: "dodge_rate", value: 60 }],
-      tags: ["heal-allies", "increase-self-dodge"],
+      tags: ["heal-allies", "increase-self-dodge", "on-death"],
     },
     {
       id: "scarlet_engraving",

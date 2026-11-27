@@ -56,6 +56,7 @@ const heroFaceIds = new Set([
   "muerte",
   "sekhrus",
   "louveti",
+  "tades",
   "taros",
   "solina",
   "nuel",

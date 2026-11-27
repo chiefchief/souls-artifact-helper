@@ -31,7 +31,7 @@ export const rakan: Hero = {
       description:
         "Upon death, apply a Silence debuff for 1 turn(s) to all enemies with 40 or more Energy. (once per battle)\n※ Silenced enemies cannot gain Energy from attacking or being attacked, and they are not able to use their active skills.",
       statBonus: [{ stat: "dodge_rate", value: 40 }],
-      tags: ["silence"],
+      tags: ["silence", "on-death"],
     },
     {
       id: "rakan_berserker_rage",
@@ -47,7 +47,7 @@ export const rakan: Hero = {
       name: "Vigor",
       description:
         "Upon death, reduce the Energy of all enemies by 60 and apply a debuff that increases Damage Taken by 28% for 2 turn(s). (2 times per combat)",
-      tags: ["increase-damage-taken", "reduce-energy"],
+      tags: ["increase-damage-taken", "reduce-energy", "on-death"],
     },
     {
       id: "rakan_engraving",

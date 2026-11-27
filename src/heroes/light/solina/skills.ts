@@ -51,7 +51,7 @@ export const solina: Hero = {
       type: "engraving",
       name: "Solina's Engraving",
       description: "Upon death, resurrect 1 random fallen ally with 70% of their HP and 100 energy. (Once per battle)",
-      tags: ["revive-ally"],
+      tags: ["revive-ally", "on-death"],
     },
   ],
 };

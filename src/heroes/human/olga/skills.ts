@@ -61,7 +61,7 @@ export const olga: Hero = {
       name: "Winterbringer",
       description:
         "When Olga is placed in the first row, the following effect is activated.\nWhen Olga uses an active skill, she has a 50% chance to inflict a Cold debuff on hit enemies for 1 turn.\nWhen Olga dies, she inflicts Freeze on the hero who killed her for 1 turn.\nWhen Olga takes a fatal hit, she survives with 1 HP and restores 49% of her Max HP. (Once per battle)\nAdditionally, her damage taken is reduced by 3% for each enemy affected by Cold debuff. (Damage reduction can stack up to 5 times)",
-      tags: ["damage-reduction", "survive"],
+      tags: ["damage-reduction", "survive", "on-death"],
     },
   ],
 };

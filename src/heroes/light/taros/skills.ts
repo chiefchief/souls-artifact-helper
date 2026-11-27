@@ -33,7 +33,7 @@ export const taros: Hero = {
       name: "Divine Shield",
       description:
         "If your HP falls below 35%, heal yourself by 30% of max HP. Upon death, apply a Damage Immunity Shield to 1 random ally in the front row for 1 turn. (once per battle)",
-      tags: ["heal-self", "shield"],
+      tags: ["heal-self", "shield", "on-death"],
     },
     {
       id: "taros_iron_will",

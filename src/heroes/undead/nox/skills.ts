@@ -53,7 +53,7 @@ export const nox: Hero = {
       name: "Nox's Engraving",
       description:
         "Until round 5, you and all adjacent allies behind you are immune to Silence (remains active even if Nox dies). Upon death, reduce all enemies' energy by 50 (up to 2 times per battle), and the resurrection time is changed to after 1 round.",
-      tags: ["reduce-energy", "revive-self"],
+      tags: ["reduce-energy", "revive-self", "on-death"],
     },
   ],
 };

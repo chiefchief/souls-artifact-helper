@@ -51,7 +51,7 @@ export const sol: Hero = {
       type: "engraving",
       name: "Sol's Engraving",
       description: "Apply Burn to all enemies upon death, and deal DoT of 50% ATK for 2 turns.",
-      tags: ["apply-dot"],
+      tags: ["apply-dot", "on-death"],
     },
     {
       id: "sol_ignis",

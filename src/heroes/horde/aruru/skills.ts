@@ -44,7 +44,7 @@ export const aruru: Hero = {
       name: "High Priest",
       description:
         "Upon death, deal ATK 140% damage to all enemies, and heal all allies by 34% of their max HP. (once per battle)",
-      tags: ["heal-allies"],
+      tags: ["heal-allies", "on-death"],
     },
     {
       id: "aruru_engraving",

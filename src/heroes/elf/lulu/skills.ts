@@ -46,7 +46,7 @@ export const lulu: Hero = {
       name: "Harp Player",
       description:
         "Upon death, increase the Energy of all allies by 60, and apply a buff to them that increases ATK by 15% for 2 turn(s). (once per battle)",
-      tags: ["give-energy", "increase-allies-attack"],
+      tags: ["give-energy", "increase-allies-attack", "on-death"],
     },
     {
       id: "lulu_engraving",

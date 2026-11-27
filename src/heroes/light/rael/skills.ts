@@ -44,7 +44,7 @@ export const rael: Hero = {
       name: "Heavenly Blessing",
       description:
         "When an allied hero (including herself) dies, grants Blessing of Light to all allied heroes for 2 turns. (Once per battle. Allies affected by Blessing of Light cannot take damage exceeding 35% of Max HP from a single attack).",
-      tags: ["damage-cap"],
+      tags: ["damage-cap", "on-death"],
     },
     {
       id: "rael_engraving",

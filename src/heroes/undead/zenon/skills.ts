@@ -48,7 +48,7 @@ export const zenon: Hero = {
       name: "Absorb Soul",
       description:
         "Upon death, apply a debuff to all enemies that reduces Healing Received by 90% for 2 turn(s). (once per battle)",
-      tags: ["reduce-healing-received"],
+      tags: ["reduce-healing-received", "on-death"],
     },
     {
       id: "zenon_engraving",

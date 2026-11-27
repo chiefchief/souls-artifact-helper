@@ -51,7 +51,7 @@ export const bahzam: Hero = {
       name: "Impenetrable Darkness",
       description:
         "Upon death (activates even during an enemy's continuous attack), deal ATK 180% damage to the enemy attacker and apply a debuff that reduces their DEF by 80% for 3 turns. (2 times per battle)",
-      tags: ["reduce-defense"],
+      tags: ["reduce-defense", "on-death"],
     },
     {
       id: "bahzam_engraving",
@@ -67,7 +67,7 @@ export const bahzam: Hero = {
       name: "Agent of Death",
       description:
         "Upon Bahzam's death, he inflicts the unremovable [Mark of the Reaper] debuff on the attacker for 3 turns, dealing damage over time equal to 120% of ATK. (Once per battle, also applies to heroes in Shadow and Invisible state)\nEnemies afflicted with [Mark of the Reaper] take 20% increased damage.\nIf a hero afflicted with [Mark of the Reaper] dies, Bahzam is revived.",
-      tags: ["apply-dot", "increase-damage-taken", "revive-self"],
+      tags: ["apply-dot", "increase-damage-taken", "revive-self", "on-death"],
     },
   ],
 };

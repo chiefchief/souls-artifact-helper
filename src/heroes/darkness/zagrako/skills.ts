@@ -46,7 +46,7 @@ export const zagrako: Hero = {
       name: "Strange Power",
       description:
         "Upon death, apply a buff to all adjacent allies, increasing their ATK by 30% for 2 turn(s) and their Lifesteal Rate by 45% for 2 turn(s). (max 2 times per battle)",
-      tags: ["increase-allies-lifesteal"],
+      tags: ["increase-allies-lifesteal", "on-death"],
     },
     {
       id: "zagrako_engraving",
@@ -63,7 +63,7 @@ export const zagrako: Hero = {
       name: "Destructive Force",
       description:
         "Upon death, Zagrako has a 60% chance to Stun each enemy hero for 1 turn, and a 100% chance to inflict a 20% Crit Weakness debuff for 2 turns. (Twice per battle) While Zagrako is dead, damage taken by adjacent allies is reduced by 15%.",
-      tags: ["damage-reduction", "cc"],
+      tags: ["damage-reduction", "cc", "on-death"],
     },
   ],
 };

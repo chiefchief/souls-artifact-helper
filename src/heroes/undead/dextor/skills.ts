@@ -41,7 +41,7 @@ export const dextor: Hero = {
       name: "Burning Vengeance",
       description:
         "Upon death, heal the ally with the highest ATK by 27% of its max HP and increase its ATK by 35% of (Dextor's) ATK. (once per battle)",
-      tags: ["heal-allies", "increase-allies-attack"],
+      tags: ["heal-allies", "increase-allies-attack", "on-death"],
     },
     {
       id: "dextor_swamp_wanderer",

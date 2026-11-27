@@ -44,7 +44,7 @@ export const lagou: Hero = {
       name: "Responsibility",
       description:
         "Upon death, Stun all enemies in the front row for 2 turn(s) and reduce their DEF by 40% permanently.",
-      tags: ["reduce-defense", "cc"],
+      tags: ["reduce-defense", "cc", "on-death"],
     },
     {
       id: "lagou_engraving",

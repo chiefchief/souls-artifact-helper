@@ -38,7 +38,7 @@ export const harfa: Hero = {
       name: "Vampiric Blade",
       description:
         "Upon death (activates even during an enemy's continuous attack), heal all allies by 15% of their max HP, and apply a buff that reduces Damage Taken by 22% for 2 turn(s). (once per battle)",
-      tags: ["damage-reduction", "heal-allies"],
+      tags: ["damage-reduction", "heal-allies", "on-death"],
     },
     {
       id: "harfa_king_of_the_dead",

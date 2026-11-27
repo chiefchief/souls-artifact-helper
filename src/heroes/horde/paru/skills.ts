@@ -46,7 +46,7 @@ export const paru: Hero = {
       name: "Wily Fox",
       description:
         "Upon death, remove all Shields from all enemies. Additionally, apply a buff to allies, increasing their Crit Rate and Crit Damage by 38% for 2 turn(s). (once per battle)",
-      tags: ["increase-crit-rate", "increase-crit-damage", "anti-shield"],
+      tags: ["increase-crit-rate", "increase-crit-damage", "anti-shield", "on-death"],
     },
     {
       id: "paru_engraving",
