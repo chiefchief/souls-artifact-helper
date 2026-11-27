@@ -1,24 +1,12 @@
 import { RunePicker } from "./RunePicker";
 import { TeamEquipment } from "./TeamEquipment";
 import { exportFormationImage } from "./exportImage";
+import { emptyFormationSlots, formationPortraitUrl, formationRows } from "./formationLayout";
 import { ArtifactPicker } from "./ArtifactPicker";
 import { PetDetails } from "./PetDetails";
 import { NotificationToast } from "../../components/NotificationToast";
 import { useEffect, useState, useRef, type PointerEvent } from "react";
-import {
-  Gem,
-  Hexagon,
-  ArrowDownUp,
-  PawPrint,
-  Plus,
-  Search,
-  Shield,
-  Swords,
-  X,
-  Share2,
-  Camera,
-  Download,
-} from "lucide-react";
+import { Gem, Hexagon, ArrowDownUp, Search, Shield, Swords, X, Share2, Camera, Download } from "lucide-react";
 import { heroes } from "../../heroes/heroes";
 import { pets } from "../../pets/pets";
 import {
@@ -36,13 +24,20 @@ import "./team-builder.css";
 const STORAGE_KEY = "souls-team-builder-v1";
 const heroIds = new Set(heroes.map((hero) => String(hero.id)));
 const petIds = new Set(pets.map((pet) => pet.id));
-const rows = [
-  [0, 1, 2],
-  [3, 4],
-  [5, 6, 7],
-];
 type Selection = { side: keyof Matchup; slot: number | "pet" };
 const sideName = { enemy: "Enemy", ally: "Allied" };
+
+function SlotSelectionOutline() {
+  const path =
+    "M56 4 Q61.5 1 67 4 L113 29 Q119 33 119 41 V91 Q119 99 113 103 L67 128 Q61.5 131 56 128 L10 103 Q4 99 4 91 V41 Q4 33 10 29 Z";
+
+  return (
+    <svg className="slot-selection" viewBox="0 0 123 132" aria-hidden="true">
+      <path className="slot-selection-outline" d={path} />
+      <path className="slot-selection-sweep" d={path} pathLength={100} />
+    </svg>
+  );
+}
 
 export function TeamBuilder() {
   const [matchup, setMatchup] = useState(() => {
@@ -112,7 +107,9 @@ export function TeamBuilder() {
     const clearSelection = (event: globalThis.PointerEvent) => {
       if (
         !(event.target instanceof Element) ||
-        event.target.closest(".formation-slot, .equipment-icon, .cell-actions, .formation-picker, .mobile-picker-dialog")
+        event.target.closest(
+          ".formation-slot, .equipment-icon, .cell-actions, .formation-picker, .mobile-picker-dialog",
+        )
       )
         return;
       setHasSelection(false);
@@ -184,6 +181,7 @@ export function TeamBuilder() {
   const isPet = selection.slot === "pet";
   const selectedId = hasSelection ? (isPet ? team.petId : team.slots[selection.slot as number]) : null;
   const selectedPet = isPet && hasSelection ? pets.find((pet) => pet.id === selectedId) : undefined;
+  const movingHero = moving && heroes.find((hero) => hero.id === matchup[moving.side].slots[moving.slot as number]);
   const full = team.slots.filter(Boolean).length >= 5;
   const options = (isPet ? pets : heroes.filter((hero) => race === "all" || hero.race === race)).filter((item) =>
     item.name.toLowerCase().includes(query.trim().toLowerCase()),
@@ -463,10 +461,10 @@ export function TeamBuilder() {
           onFocus={(event) => event.target.select()}
         />
       )}
-      {moving && dragPoint && (
+      {movingHero && dragPoint && (
         <img
           className="drag-portrait"
-          src={heroes.find((hero) => hero.id === matchup[moving.side].slots[moving.slot as number])?.imageUrl}
+          src={formationPortraitUrl(movingHero)}
           alt=""
           style={{ left: dragPoint.x, top: dragPoint.y }}
         />
@@ -476,7 +474,8 @@ export function TeamBuilder() {
           {(["enemy", "ally"] as const).map((side) => {
             const current = matchup[side];
             const pet = pets.find((item) => item.id === current.petId);
-            const visualRows = side === "enemy" ? [...rows].reverse() : rows;
+            const petSelected = hasSelection && selection.side === side && isPet;
+            const visualRows = formationRows(side);
             return (
               <section className={`formation formation-${side}`} key={side} aria-label={`${sideName[side]} formation`}>
                 <header className="flex items-center justify-between gap-2 px-3 sm:px-6">
@@ -566,13 +565,16 @@ export function TeamBuilder() {
                                   select({ side, slot });
                                 }}
                               >
-                                {hero ? (
-                                  <img src={hero.imageUrl} alt="" draggable={false} />
-                                ) : (
-                                  <Plus className="slot-plus" size={24} />
-                                )}
-                                {!hero && <span className="slot-name">Add hero</span>}
+                                <span className="slot-face">
+                                  <img
+                                    src={hero ? formationPortraitUrl(hero) : emptyFormationSlots.hero}
+                                    alt=""
+                                    draggable={false}
+                                  />
+                                  {!hero && <span className="slot-name">Add hero</span>}
+                                </span>
                               </button>
+                              {active && hero && !moving && <SlotSelectionOutline />}
                               {hero && (
                                 <div className="cell-actions">
                                   <button
@@ -591,17 +593,26 @@ export function TeamBuilder() {
                           );
                         })}
                         {row[0] === 3 && (
-                          <button
-                            className={`formation-slot pet-slot pet-${side}`}
-                            data-selected={hasSelection && selection.side === side && isPet}
-                            data-filled={Boolean(pet)}
-                            aria-pressed={hasSelection && selection.side === side && isPet}
-                            aria-label={`${sideName[side]} pet: ${pet?.name ?? "empty"}`}
-                            onClick={() => select({ side, slot: "pet" })}
-                          >
-                            {pet ? <img src={pet.imageUrl} alt="" /> : <PawPrint className="slot-plus" size={25} />}
-                            {!pet && <span className="slot-name">Add pet</span>}
-                          </button>
+                          <div className={`pet-slot pet-${side}`}>
+                            <button
+                              className="formation-slot"
+                              data-selected={petSelected}
+                              data-filled={Boolean(pet)}
+                              aria-pressed={petSelected}
+                              aria-label={`${sideName[side]} pet: ${pet?.name ?? "empty"}`}
+                              onClick={() => select({ side, slot: "pet" })}
+                            >
+                              <span className="slot-face">
+                                <img
+                                  src={pet ? formationPortraitUrl(pet) : emptyFormationSlots.pet}
+                                  alt=""
+                                  draggable={false}
+                                />
+                                {!pet && <span className="slot-name">Add pet</span>}
+                              </span>
+                            </button>
+                            {petSelected && pet && !moving && <SlotSelectionOutline />}
+                          </div>
                         )}
                       </div>
                     ))}

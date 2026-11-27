@@ -1,4 +1,5 @@
 import { heroFaceImageUrl } from "../../heroes/faceImages";
+import { emptyFormationSlots, formationPortraitUrl, formationRows } from "./formationLayout";
 import type { Matchup } from "./state";
 import { artifactImageCollections } from "../../data/artifactImageCollections";
 import { runes, runeAbilities, RUNE_ABILITY_WIDTH_RATIO, RUNE_ABILITY_OVERHANG_RATIO } from "./runes";
@@ -19,6 +20,8 @@ export async function exportFormationImage(matchup: Matchup, heroes: Portrait[],
   context.imageSmoothingQuality = "high";
   const portraits = new Map<string, HTMLImageElement>();
   const used = new Set([...matchup.enemy.slots, ...matchup.ally.slots, matchup.enemy.petId, matchup.ally.petId]);
+  used.add("empty-hero");
+  used.add("empty-pet");
   for (const team of [matchup.enemy, matchup.ally]) {
     for (const id of Object.values(team.artifacts ?? {})) used.add(id);
     for (const rune of Object.values(team.runes ?? {})) {
@@ -35,9 +38,10 @@ export async function exportFormationImage(matchup: Matchup, heroes: Portrait[],
   for (const face of facePortraits) used.add(face.id);
   await Promise.all(
     [
-      ...heroes,
+      ...[...heroes, ...pets].map((unit) => ({ id: unit.id, imageUrl: formationPortraitUrl(unit) })),
       ...facePortraits,
-      ...pets,
+      { id: "empty-hero", imageUrl: emptyFormationSlots.hero },
+      { id: "empty-pet", imageUrl: emptyFormationSlots.pet },
       ...artifactImageCollections.flatMap((collection) => collection.images),
       ...runes,
       ...runeAbilities.map((ability) => ({ ...ability, id: `rune-ability-${ability.id}` })),
@@ -57,41 +61,22 @@ export async function exportFormationImage(matchup: Matchup, heroes: Portrait[],
   context.fillRect(0, 0, layoutSize, layoutSize);
   context.textAlign = "center";
 
-  function slot(x: number, y: number, id: string | null, color: string, pet = false) {
-    context!.save();
-    if (pet) {
-      context!.translate(x + 52, y + 60.5);
-      context!.scale(0.7, 0.7);
-      context!.translate(-(x + 52), -(y + 60.5));
-    }
-    context!.save();
-    context!.beginPath();
-    context!.roundRect(x, y, 104, 121, 10);
-    context!.clip();
-    context!.fillStyle = "#1b2030";
-    context!.fillRect(x, y, 104, 121);
-    const img = id ? portraits.get(id) : null;
-    if (img) {
-      const scale = Math.max(104 / img.naturalWidth, 121 / img.naturalHeight) * 1.12;
-      const width = img.naturalWidth * scale;
-      const height = img.naturalHeight * scale;
-      context!.drawImage(img, x + (104 - width) / 2, y + (121 - height) / 2, width, height);
-    } else {
-      context!.fillStyle = color;
-      context!.font = pet ? "14px system-ui" : "28px system-ui";
-      context!.fillText(pet ? "PET" : "+", x + 52, y + 69);
-    }
-    context!.restore();
-    context!.strokeStyle = color;
-    context!.lineWidth = 2;
-    context!.beginPath();
-    context!.roundRect(x, y, 104, 121, 10);
-    context!.stroke();
-    context!.restore();
+  const slotWidth = 104;
+  const slotHeight = (slotWidth * 132) / 123;
+  const columnStep = 116;
+  const rowStep = 94;
+
+  function slot(x: number, y: number, id: string | null, pet = false) {
+    const image = portraits.get(id ?? "") ?? portraits.get(pet ? "empty-pet" : "empty-hero");
+    if (!image) return;
+    const scale = pet ? 0.78 : 1;
+    const width = slotWidth * scale;
+    const height = slotHeight * scale;
+    context!.drawImage(image, x + (slotWidth - width) / 2, y + (slotHeight - height) / 2, width, height);
   }
 
-  const formationScale = 0.92;
-  const formationHeight = (2 * 128 + 121) * formationScale;
+  const formationScale = 0.98;
+  const formationHeight = (2 * rowStep + slotHeight) * formationScale;
   const dividerY = layoutSize / 2;
   const dividerGap = 24;
   for (const side of ["enemy", "ally"] as const) {
@@ -101,27 +86,18 @@ export async function exportFormationImage(matchup: Matchup, heroes: Portrait[],
     const top = side === "enemy" ? dividerY - dividerGap - formationHeight : dividerY + dividerGap;
     context.translate(290 - 400 * formationScale, top);
     context.scale(formationScale, formationScale);
-    const rows =
-      side === "enemy"
-        ? [
-            [5, 6, 7],
-            [3, 4],
-            [0, 1, 2],
-          ]
-        : [
-            [0, 1, 2],
-            [3, 4],
-            [5, 6, 7],
-          ];
-    rows.forEach((row, rowIndex) => {
-      const start = 400 - (row.length * 116 - 12) / 2;
+    formationRows(side).forEach((row, rowIndex) => {
+      const start = 400 - ((row.length - 1) * columnStep + slotWidth) / 2;
+      const y = rowIndex * rowStep;
       row.forEach((index, column) => {
-        const x = start + column * 116;
-        const y = rowIndex * 128;
+        const x = start + column * columnStep;
         const heroId = team.slots[index];
-        slot(x, y, heroId, color);
+        slot(x, y, heroId);
       });
-      if (rowIndex === 1) slot(side === "enemy" ? start + 232 : start - 116, 128, team.petId, color, true);
+      if (rowIndex === 1) {
+        const petX = side === "enemy" ? start + 2 * columnStep : start - columnStep;
+        slot(petX, y, team.petId, true);
+      }
     });
     context.restore();
     const equipmentScale = 1.06;
