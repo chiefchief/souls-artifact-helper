@@ -9,7 +9,17 @@ import {
   MIN_SOUL_LINK_LEVEL,
 } from "#/lib/soulLinkUpgradeCosts";
 import { findOptimalChestUsage, type ChestPlanMode } from "#/lib/soulStoneChestPlanning";
+import { getLastClearedJourneyRates } from "#/lib/journeyRewards";
+import {
+  EMPTY_RESOURCE_INPUTS,
+  RESOURCE_CHEST_HOURS,
+  makeResourcePlans,
+  planResourceChests,
+  type ResourceInputs,
+} from "#/lib/resourceChestPlan";
 import { AppHeader } from "../components/AppHeader";
+import { ResourceSummary } from "../components/ResourceSummary";
+import { JourneyResourcePlanner } from "../components/JourneyResourcePlanner";
 
 export const Route = createFileRoute("/soul-stone-calculator")({
   component: SoulStoneCalculatorPage,
@@ -47,13 +57,15 @@ type ChestPlanResult = {
     missingSoulStones: number;
   } | null;
 };
+const RESOURCE_STORAGE_KEY = "souls_journey_resource_planner_v1";
 const SOUL_STONE_CALC_STORAGE_KEY = "souls_soul_stone_calculator_v1";
 const SOUL_STONE_CHAPTER_STORAGE_KEY = "souls_soul_stone_chapter_v1";
 const SOUL_STONE_CURRENT_STORAGE_KEY = "souls_soul_stone_current_v1";
 const SOUL_LINK_LEVEL_STORAGE_KEY = "souls_soul_link_level_v2";
 const SOUL_STONE_HIDDEN_COEFFICIENT = 1.08475;
-const MIN_CHAPTER = 40;
+const MIN_CHAPTER = 1;
 const MIN_LEVEL = 1;
+const MIN_JOURNEY_LEVEL = 2;
 const MAX_CHAPTER = 90;
 const MAX_LEVEL = 60;
 const soulStoneChests: SoulStoneChest[] = [
@@ -89,7 +101,15 @@ const soulStoneChests: SoulStoneChest[] = [
   },
 ];
 
+const materialChests: SoulStoneChest[] = RESOURCE_CHEST_HOURS.map((hours) => ({
+  id: `materials-${hours}h`,
+  name: `Hero Upgrade Materials ${hours} Hour Pack`,
+  hours,
+  imageUrl: `${import.meta.env.BASE_URL}artifacts/resourceChests/hero-materials.png`,
+}));
+
 function SoulStoneCalculatorPage() {
+  const [resourceInputs, setResourceInputs] = useState<ResourceInputs>(EMPTY_RESOURCE_INPUTS);
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [chapterInput, setChapterInput] = useState("");
   const [currentSoulStonesInput, setCurrentSoulStonesInput] = useState("");
@@ -102,6 +122,13 @@ function SoulStoneCalculatorPage() {
   useEffect(() => {
     if (typeof window === "undefined") {
       return;
+    }
+
+    try {
+      const saved = window.localStorage.getItem(RESOURCE_STORAGE_KEY);
+      if (saved) setResourceInputs({ ...EMPTY_RESOURCE_INPUTS, ...JSON.parse(saved) });
+    } catch {
+      /* Ignore malformed saved resources. */
     }
 
     const serialized = window.localStorage.getItem(SOUL_STONE_CALC_STORAGE_KEY);
@@ -180,13 +207,24 @@ function SoulStoneCalculatorPage() {
     window.localStorage.setItem(SOUL_LINK_LEVEL_STORAGE_KEY, soulLinkLevelInput);
   }, [isStorageHydrated, soulLinkLevelInput]);
 
+  useEffect(() => {
+    if (isStorageHydrated) window.localStorage.setItem(RESOURCE_STORAGE_KEY, JSON.stringify(resourceInputs));
+  }, [isStorageHydrated, resourceInputs]);
+
+  useEffect(() => {
+    setPlanResult(null);
+    setPlanMessage(null);
+  }, [chapterInput, soulLinkLevelInput, currentSoulStonesInput, quantities, resourceInputs, planMode]);
+
   const chapterValidation = useMemo(() => validateChapterInput(chapterInput), [chapterInput]);
   const chapterIndex = useMemo(() => {
     if (!chapterValidation.valid || !chapterValidation.parsed) {
       return null;
     }
 
-    return getSoulStoneIndex(chapterValidation.parsed.chapter, chapterValidation.parsed.level);
+    return (
+      getLastClearedJourneyRates(`${chapterValidation.parsed.chapter}-${chapterValidation.parsed.level}`)?.[2] ?? null
+    );
   }, [chapterValidation]);
 
   const currentSoulStones = parseNonNegativeNumber(currentSoulStonesInput);
@@ -203,7 +241,7 @@ function SoulStoneCalculatorPage() {
       return null;
     }
 
-    return soulStoneChests.reduce((sum, chest) => {
+    return [...soulStoneChests, ...materialChests].reduce((sum, chest) => {
       const quantity = quantities[chest.id] ?? 0;
       const perChest = Math.floor(chapterIndex * SOUL_STONE_HIDDEN_COEFFICIENT * chest.hours);
       return sum + quantity * perChest;
@@ -236,6 +274,7 @@ function SoulStoneCalculatorPage() {
   }
 
   function resetAll() {
+    setResourceInputs(EMPTY_RESOURCE_INPUTS);
     setQuantities({});
     setChapterInput("");
     setCurrentSoulStonesInput("");
@@ -262,7 +301,8 @@ function SoulStoneCalculatorPage() {
       setPlanMessage(`No more Soul Stones are needed through level ${MAX_SOUL_LINK_LEVEL}.`);
       return;
     }
-    const chestsWithValues = soulStoneChests.map((chest) => ({
+    const allChests = [...soulStoneChests, ...materialChests];
+    const chestsWithValues = allChests.map((chest) => ({
       ...chest,
       available: quantities[chest.id] ?? 0,
       value: Math.floor(chapterIndex * SOUL_STONE_HIDDEN_COEFFICIENT * chest.hours),
@@ -288,37 +328,50 @@ function SoulStoneCalculatorPage() {
       return;
     }
 
-    if (deficit === 0) {
-      setPlanMessage("You already have enough soul stones. No chests needed.");
-      const items = chestsWithValues.map((chest) => ({
-        chestId: chest.id,
-        chestName: chest.name,
-        chestImageUrl: chest.imageUrl,
-        chestHours: chest.hours,
-        used: 0,
-        available: chest.available,
-        perChestValue: chest.value,
-        totalValue: 0,
-      }));
-      const reachableLevel = getReachableLevelAfterSoulStoneUpgrade(selectedUpgrades.at(-1)!.targetLevel);
-      const finalSoulStones = currentSoulStones - totalUpgradeCost;
-      setPlanResult({
-        items,
-        addedSoulStones: 0,
-        finalSoulStones,
-        overflowAfterRequirement: finalSoulStones,
-        targetLevel: selectedUpgrades.at(-1)!.targetLevel,
-        reachableLevel,
-        totalUpgradeCost,
-        nextUpgradeSummary: getNextUpgradeSummary(isMaximumUpgrade, reachableLevel, finalSoulStones, items),
-      });
-      return;
-    }
-
-    const usedCounts = findOptimalChestUsage(deficit, chestsWithValues, planMode);
-    if (!usedCounts) {
+    // Identical-duration packs and Soul Stone chests share one solver slot.
+    // Use single-resource chests first when either gives the same Soul Stones.
+    const merged = soulStoneChests.map((_, index) => ({
+      value: chestsWithValues[index].value,
+      available: chestsWithValues[index].available + chestsWithValues[index + soulStoneChests.length].available,
+    }));
+    const selected = deficit === 0 ? merged.map(() => 0) : findOptimalChestUsage(deficit, merged, planMode);
+    if (!selected) {
       setPlanMessage("Could not find a valid chest combination for this target.");
       return;
+    }
+    const usedCounts = [
+      ...selected.map((count, i) => Math.min(count, chestsWithValues[i].available)),
+      ...selected.map((count, i) => Math.max(0, count - chestsWithValues[i].available)),
+    ];
+
+    // If tracked Gold or Magic Stone remains short after individual chests,
+    // use remaining packs to cover as much of the shortage as possible.
+    const rates = getLastClearedJourneyRates(chapterInput)!;
+    const reachable = getReachableLevelAfterSoulStoneUpgrade(selectedUpgrades.at(-1)!.targetLevel);
+    const firstPackHours = materialChests.reduce(
+      (sum, chest, i) => sum + chest.hours * usedCounts[i + soulStoneChests.length],
+      0,
+    );
+    const preliminary = makeResourcePlans(
+      soulLinkLevelValidation.level,
+      reachable,
+      rates,
+      resourceInputs,
+      planMode,
+      firstPackHours,
+    );
+    const extraHours = preliminary.reduce((max, plan, i) => {
+      const tracked = resourceInputs[plan.resource].trim() !== "" || plan.counts.some(Boolean);
+      return tracked ? Math.max(max, Math.ceil(plan.missing / (rates[i] * 60))) : max;
+    }, 0);
+    if (extraHours > 0) {
+      const remainingPacks = materialChests.map(
+        (_, i) => chestsWithValues[i + soulStoneChests.length].available - usedCounts[i + soulStoneChests.length],
+      );
+      const extra = planResourceChests(extraHours, 0, 1, remainingPacks, planMode);
+      extra.used.forEach((count, i) => {
+        usedCounts[i + soulStoneChests.length] += count;
+      });
     }
 
     const items = chestsWithValues.map((chest, index) => {
@@ -354,6 +407,23 @@ function SoulStoneCalculatorPage() {
     });
   }
 
+  const resourcePlans = useMemo(() => {
+    const rates = getLastClearedJourneyRates(chapterInput);
+    const level = soulLinkLevelValidation.level;
+    return planResult && rates && level !== undefined
+      ? makeResourcePlans(
+          level,
+          planResult.reachableLevel,
+          rates,
+          resourceInputs,
+          planMode,
+          planResult.items
+            .filter((item) => item.chestId.startsWith("materials-"))
+            .reduce((sum, item) => sum + item.chestHours * item.used, 0),
+        )
+      : null;
+  }, [planResult, chapterInput, soulLinkLevelValidation, resourceInputs, planMode]);
+
   function applyPlanResult() {
     if (!planResult) {
       return;
@@ -373,6 +443,22 @@ function SoulStoneCalculatorPage() {
       return next;
     });
 
+    if (resourcePlans) {
+      setResourceInputs((current) => {
+        const next = { ...current, chests: { ...current.chests } };
+        resourcePlans.forEach((plan) => {
+          RESOURCE_CHEST_HOURS.forEach((hours, index) => {
+            const key = `${plan.resource}-${hours}`;
+            const remaining = plan.counts[index] - plan.used[index];
+            next.chests[key] = remaining > 0 ? String(remaining) : "";
+          });
+          if (current[plan.resource] !== "" || plan.used.some((count) => count > 0) || plan.packAdded > 0) {
+            next[plan.resource] = String(plan.remaining);
+          }
+        });
+        return next;
+      });
+    }
     setCurrentSoulStonesInput(String(planResult.overflowAfterRequirement));
     setSoulLinkLevelInput(String(planResult.reachableLevel));
     setPlanResult(null);
@@ -401,101 +487,123 @@ function SoulStoneCalculatorPage() {
               </button>
             </div>
 
-            <div className="mt-4 rounded border border-souls-spirit/20 bg-souls-void/45 p-3">
-              <div className="flex flex-col gap-2">
-                <div className="max-w-xl">
-                  <p className="text-xs uppercase tracking-[0.12em] text-souls-spirit">Current chapter</p>
-                  <p className="mt-1 text-sm text-souls-panel">
-                    Enter format <strong>chapter-level</strong>, range{" "}
-                    <strong>
-                      {MIN_CHAPTER}-{MIN_LEVEL}
-                    </strong>{" "}
-                    to{" "}
-                    <strong>
-                      {MAX_CHAPTER}-{MAX_LEVEL}
-                    </strong>
-                    .
-                  </p>
-                </div>
+            <div className="mt-4 grid gap-3 rounded border border-souls-spirit/20 bg-souls-void/45 p-3 sm:grid-cols-2">
+              <label className="flex min-w-0 flex-col gap-1">
+                <span className="text-xs uppercase tracking-[0.12em] text-souls-spirit">Current chapter</span>
                 <input
-                  className="min-h-9 w-full max-w-[220px] rounded border border-souls-spirit/25 bg-souls-void/65 px-3 text-sm text-souls-parchment outline-none placeholder:text-souls-panel/55 focus:border-souls-spirit"
+                  className="min-h-9 w-full rounded border border-souls-spirit/25 bg-souls-void/65 px-3 text-sm text-souls-parchment outline-none placeholder:text-souls-panel/55 focus:border-souls-spirit"
                   onChange={(event) => setChapterInput(event.target.value)}
-                  placeholder="40-1"
+                  placeholder="81-30"
                   value={chapterInput}
                 />
-              </div>
-              <p className={`mt-2 text-sm ${chapterValidation.valid ? "text-souls-leaf" : "text-souls-ember"}`}>
-                {chapterValidation.valid ? "Valid chapter." : chapterValidation.message}
-              </p>
-            </div>
-
-            <div className="mt-4 rounded border border-souls-spirit/20 bg-souls-void/45 p-3">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="flex flex-col gap-1">
-                  <span className="text-xs uppercase tracking-[0.12em] text-souls-spirit">Current soul stones</span>
-                  <input
-                    className="min-h-9 rounded border border-souls-spirit/25 bg-souls-void/65 px-3 text-sm text-souls-parchment outline-none placeholder:text-souls-panel/55 focus:border-souls-spirit"
-                    inputMode="numeric"
-                    min="0"
-                    onChange={(event) => setCurrentSoulStonesInput(event.target.value)}
-                    placeholder="53421"
-                    type="number"
-                    value={currentSoulStonesInput}
-                  />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className="text-xs uppercase tracking-[0.12em] text-souls-spirit">Current Soul Link level</span>
-                  <input
-                    className="min-h-9 rounded border border-souls-spirit/25 bg-souls-void/65 px-3 text-sm text-souls-parchment outline-none placeholder:text-souls-panel/55 focus:border-souls-spirit"
-                    inputMode="numeric"
-                    max={MAX_SOUL_LINK_LEVEL}
-                    min={MIN_SOUL_LINK_LEVEL}
-                    onChange={(event) => setSoulLinkLevelInput(event.target.value)}
-                    placeholder="220"
-                    type="number"
-                    value={soulLinkLevelInput}
-                  />
-                  <span
-                    className={`text-sm ${soulLinkLevelValidation.valid ? "text-souls-panel" : "text-souls-ember"}`}
-                  >
-                    {!soulLinkLevelValidation.valid ? (
-                      soulLinkLevelValidation.message
-                    ) : nextSoulStoneUpgrade ? (
-                      <>
-                        Next payment at level {nextSoulStoneUpgrade.targetLevel}:{" "}
-                        <strong className="text-souls-gold">
-                          {nextSoulStoneUpgrade.cost.toLocaleString("en-US")} stones
-                        </strong>
-                      </>
-                    ) : (
-                      `No further Soul Stones are needed through level ${MAX_SOUL_LINK_LEVEL}.`
-                    )}
-                  </span>
-                </label>
-              </div>
-              <div className="mt-2">
-                <p className="text-sm text-souls-spirit">
-                  {totalPossibleFromAllChests === null
-                    ? "Set a valid chapter to see total possible from all chests."
-                    : `Total possible from all chests: ${totalPossibleFromAllChests.toLocaleString("en-US")}`}
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-              {soulStoneChests.map((chest) => (
-                <SoulStoneChestCard
-                  chest={chest}
-                  key={chest.id}
-                  onSetQuantity={setQuantity}
-                  onResetQuantity={resetQuantity}
-                  perChestSoulStones={
-                    chapterIndex === null ? null : chapterIndex * SOUL_STONE_HIDDEN_COEFFICIENT * chest.hours
-                  }
-                  quantity={quantities[chest.id] ?? 0}
+                <span
+                  className={`text-xs ${chapterInput && !chapterValidation.valid ? "text-souls-ember" : "text-souls-panel"}`}
+                >
+                  {chapterInput && !chapterValidation.valid
+                    ? chapterValidation.message
+                    : `Chapter-level · ${MIN_CHAPTER}-${MIN_JOURNEY_LEVEL} to ${MAX_CHAPTER}-${MAX_LEVEL}`}
+                </span>
+              </label>
+              <label className="flex min-w-0 flex-col gap-1">
+                <span className="text-xs uppercase tracking-[0.12em] text-souls-spirit">Current Soul Link level</span>
+                <input
+                  className="min-h-9 w-full rounded border border-souls-spirit/25 bg-souls-void/65 px-3 text-sm text-souls-parchment outline-none placeholder:text-souls-panel/55 focus:border-souls-spirit"
+                  inputMode="numeric"
+                  max={MAX_SOUL_LINK_LEVEL}
+                  min={MIN_SOUL_LINK_LEVEL}
+                  onChange={(event) => setSoulLinkLevelInput(event.target.value)}
+                  placeholder="220"
+                  type="number"
+                  value={soulLinkLevelInput}
                 />
-              ))}
+                <span className={`text-xs ${soulLinkLevelValidation.valid ? "text-souls-panel" : "text-souls-ember"}`}>
+                  {!soulLinkLevelValidation.valid ? (
+                    soulLinkLevelValidation.message
+                  ) : nextSoulStoneUpgrade ? (
+                    <>
+                      Next payment at level {nextSoulStoneUpgrade.targetLevel}:{" "}
+                      <strong className="text-souls-gold">
+                        {nextSoulStoneUpgrade.cost.toLocaleString("en-US")} stones
+                      </strong>
+                    </>
+                  ) : (
+                    `No further Soul Stones are needed through level ${MAX_SOUL_LINK_LEVEL}.`
+                  )}
+                </span>
+              </label>
             </div>
+
+            <section className="mt-4 rounded border border-souls-spirit/20 bg-souls-void/45 p-3">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-end justify-between gap-2">
+                  <div>
+                    <h2 className="text-base font-bold text-souls-parchment">Soul Stone chests</h2>
+                    {totalPossibleFromAllChests === null ? (
+                      <p className="mt-1 text-sm text-souls-panel">Set chapter</p>
+                    ) : (
+                      <ResourceSummary
+                        fromChests={totalPossibleFromAllChests}
+                        total={totalPossibleFromAllChests + (currentSoulStones ?? 0)}
+                      />
+                    )}
+                  </div>
+                  <label className="text-xs text-souls-panel">
+                    Current Soul Stones
+                    <input
+                      className="mt-1 block min-h-9 w-36 rounded border border-souls-spirit/25 bg-souls-void/65 px-2 text-sm text-souls-parchment"
+                      inputMode="numeric"
+                      min="0"
+                      onChange={(event) => setCurrentSoulStonesInput(event.target.value)}
+                      placeholder="53421"
+                      type="number"
+                      value={currentSoulStonesInput}
+                    />
+                  </label>
+                </div>
+                <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+                  {soulStoneChests.map((chest) => (
+                    <SoulStoneChestCard
+                      chest={chest}
+                      key={chest.id}
+                      onSetQuantity={setQuantity}
+                      onResetQuantity={resetQuantity}
+                      perChestSoulStones={
+                        chapterIndex === null ? null : chapterIndex * SOUL_STONE_HIDDEN_COEFFICIENT * chest.hours
+                      }
+                      quantity={quantities[chest.id] ?? 0}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <section className="mt-3 border-t border-souls-spirit/20 pt-3">
+                <h2 className="text-base font-bold text-souls-parchment">Hero Upgrade Materials packs</h2>
+                <p className="mt-1 text-xs text-souls-panel">
+                  Each pack contains Soul Stones, Gold and Magic Stones; all resource totals include these packs.
+                </p>
+                <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+                  {materialChests.map((chest) => (
+                    <SoulStoneChestCard
+                      key={chest.id}
+                      additionalRates={getLastClearedJourneyRates(chapterInput)}
+                      chest={chest}
+                      onSetQuantity={setQuantity}
+                      onResetQuantity={resetQuantity}
+                      perChestSoulStones={
+                        chapterIndex === null ? null : chapterIndex * SOUL_STONE_HIDDEN_COEFFICIENT * chest.hours
+                      }
+                      quantity={quantities[chest.id] ?? 0}
+                    />
+                  ))}
+                </div>
+              </section>
+              <JourneyResourcePlanner
+                chapter={chapterInput}
+                inputs={resourceInputs}
+                setInputs={setResourceInputs}
+                packHours={materialChests.reduce((sum, chest) => sum + chest.hours * (quantities[chest.id] ?? 0), 0)}
+              />
+            </section>
 
             <div className="mt-4 rounded border border-souls-spirit/20 bg-souls-void/45 p-3">
               <div className="flex flex-wrap items-center gap-2">
@@ -504,14 +612,14 @@ function SoulStoneCalculatorPage() {
                   onClick={() => calculateChestPlan(false)}
                   type="button"
                 >
-                  Plan next upgrade
+                  Plan next Soul Stone upgrade
                 </button>
                 <button
                   className="rounded border border-souls-spirit/55 bg-souls-spirit/15 px-3 py-1.5 text-sm font-semibold text-souls-parchment transition hover:border-souls-spirit hover:bg-souls-spirit/25"
                   onClick={() => calculateChestPlan(true)}
                   type="button"
                 >
-                  Plan maximum upgrades
+                  Plan maximum Soul Stone upgrades
                 </button>
                 <span className="hidden h-7 w-px bg-souls-spirit/20 sm:block" />
                 <label className="inline-flex cursor-pointer items-center gap-2 rounded border border-souls-spirit/20 bg-souls-void/55 px-2 py-1">
@@ -615,32 +723,110 @@ function SoulStoneCalculatorPage() {
                       </p>
                     </section>
                   ) : null}
-                  <div className="rounded border border-souls-spirit/18 bg-souls-void/45 p-2">
-                    <p className="text-xs uppercase tracking-[0.12em] text-souls-spirit">Chest usage plan</p>
-                    <div className="mt-2 grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-5">
-                      {planResult.items.map((item) => (
-                        <div className="rounded border border-souls-spirit/18 bg-souls-night p-2" key={item.chestId}>
-                          <img
-                            alt={item.chestName}
-                            className="mx-auto aspect-square w-full max-w-[64px] object-contain"
-                            src={item.chestImageUrl}
-                          />
-                          <p className="mt-1 text-center text-[11px] font-semibold uppercase tracking-[0.08em] text-souls-panel">
-                            {item.chestHours}H chest
+                  {resourcePlans && (
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {resourcePlans.map((plan) => (
+                        <section
+                          key={plan.resource}
+                          className="rounded border border-souls-spirit/20 bg-souls-void/45 p-3"
+                        >
+                          <p className="font-bold text-souls-parchment">
+                            {plan.resource === "gold" ? "Gold" : "Magic Stone"}
                           </p>
-                          <p className="mt-1 text-center">
-                            <span className="inline-flex min-h-7 items-center rounded border border-souls-gold/60 bg-souls-gold/20 px-2.5 text-base font-black text-souls-gold">
-                              ×{item.used}
-                            </span>
+                          {resourceInputs[plan.resource] === "" && (
+                            <p className="mt-1 text-xs text-souls-panel">Current amount not entered; counted as 0.</p>
+                          )}
+                          <p className="mt-1 text-sm text-souls-panel">
+                            Required: {plan.cost.toLocaleString("en-US")} · Missing:{" "}
+                            <strong className={plan.missing ? "text-souls-ember" : "text-souls-leaf"}>
+                              {plan.missing.toLocaleString("en-US")}
+                            </strong>
                           </p>
-                          <p className="mt-0.5 text-center text-[11px] text-souls-panel">in bag: {item.available}</p>
-                          <p className="mt-0.5 text-center text-[11px] text-souls-spirit">
-                            {item.totalValue.toLocaleString("en-US")}
-                          </p>
-                        </div>
+                          {plan.packAdded > 0 && (
+                            <p className="mt-1 text-xs text-souls-spirit">
+                              From materials packs: {plan.packAdded.toLocaleString("en-US")}
+                            </p>
+                          )}
+                          {plan.used.some(Boolean) && (
+                            <p className="mt-1 text-xs text-souls-panel">
+                              From chests: {plan.added.toLocaleString("en-US")} · Remaining after upgrade:{" "}
+                              {plan.remaining.toLocaleString("en-US")}
+                            </p>
+                          )}
+                        </section>
                       ))}
                     </div>
+                  )}
+                  <div className="rounded border border-souls-spirit/18 bg-souls-void/45 p-2">
+                    <p className="text-xs uppercase tracking-[0.12em] text-souls-spirit">Soul Stone chest usage plan</p>
+                    <div className="mt-2 grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-5">
+                      {planResult.items
+                        .filter((item) => !item.chestId.startsWith("materials-"))
+                        .map((item) => (
+                          <ChestUsageCard
+                            key={item.chestId}
+                            imageUrl={item.chestImageUrl}
+                            name={item.chestName}
+                            hours={item.chestHours}
+                            used={item.used}
+                            available={item.available}
+                            totalValue={item.totalValue}
+                          />
+                        ))}
+                    </div>
                   </div>
+                  {planResult.items.some((item) => item.chestId.startsWith("materials-") && item.available > 0) && (
+                    <section className="rounded border border-souls-spirit/18 bg-souls-void/45 p-2">
+                      <p className="text-xs uppercase tracking-[0.12em] text-souls-spirit">
+                        Hero Upgrade Materials packs
+                      </p>
+                      <div className="mt-2 grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-5">
+                        {planResult.items
+                          .filter((item) => item.chestId.startsWith("materials-"))
+                          .map((item) => (
+                            <ChestUsageCard
+                              key={item.chestId}
+                              imageUrl={item.chestImageUrl}
+                              name={item.chestName}
+                              hours={item.chestHours}
+                              used={item.used}
+                              available={item.available}
+                              totalValue={item.totalValue}
+                            />
+                          ))}
+                      </div>
+                      <p className="mt-1 text-xs text-souls-panel">
+                        Reward shown is Soul Stones; Gold and Magic Stones are included in their summaries.
+                      </p>
+                    </section>
+                  )}
+                  {resourcePlans?.map((plan) => {
+                    const resourceName = plan.resource === "gold" ? "Gold" : "Magic Stone";
+                    const imageName = plan.resource === "gold" ? "gold" : "magic-stone";
+                    return (
+                      <section
+                        className="rounded border border-souls-spirit/18 bg-souls-void/45 p-2"
+                        key={plan.resource}
+                      >
+                        <p className="text-xs uppercase tracking-[0.12em] text-souls-spirit">
+                          {resourceName} chest usage plan
+                        </p>
+                        <div className="mt-2 grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-5">
+                          {RESOURCE_CHEST_HOURS.map((hours, index) => (
+                            <ChestUsageCard
+                              key={hours}
+                              imageUrl={`${import.meta.env.BASE_URL}artifacts/resourceChests/${imageName}.png`}
+                              name={`${resourceName} ${hours} Hour Chest`}
+                              hours={hours}
+                              used={plan.used[index]}
+                              available={plan.counts[index]}
+                              totalValue={plan.used[index] * plan.perHour * hours}
+                            />
+                          ))}
+                        </div>
+                      </section>
+                    );
+                  })}
                   <div className="rounded border border-souls-spirit/18 bg-souls-void/45 p-3">
                     <div className="flex flex-wrap items-center gap-2">
                       <button
@@ -651,7 +837,9 @@ function SoulStoneCalculatorPage() {
                         Apply this plan
                       </button>
                       <p className="text-sm text-souls-panel">
-                        Subtracts used chests, saves your remaining Soul Stones, and updates your Soul Link level.
+                        Subtracts the listed chests and updates the level and entered resource balances.
+                        {resourcePlans?.some((plan) => plan.missing > 0) &&
+                          " Missing resources are assumed to be obtained separately before upgrading."}
                       </p>
                     </div>
                   </div>
@@ -662,6 +850,42 @@ function SoulStoneCalculatorPage() {
         </div>
       </section>
     </main>
+  );
+}
+
+function ChestUsageCard({
+  imageUrl,
+  name,
+  hours,
+  used,
+  available,
+  totalValue,
+}: {
+  imageUrl: string;
+  name: string;
+  hours: number;
+  used: number;
+  available: number;
+  totalValue: number;
+}) {
+  return (
+    <div className="min-w-0 rounded border border-souls-spirit/18 bg-souls-night p-2">
+      <div className="flex items-center gap-2">
+        <img alt={name} className="size-10 shrink-0 rounded object-contain" src={imageUrl} />
+        <div className="min-w-0">
+          <p className="text-xs font-semibold text-souls-panel">{hours}h chest</p>
+          <p className="mt-0.5 text-xs text-souls-panel">
+            Open{" "}
+            <strong className="text-sm font-black tabular-nums text-souls-gold">{used.toLocaleString("en-US")}</strong>{" "}
+            <span className="text-souls-panel/75">/ {available.toLocaleString("en-US")}</span>
+          </p>
+        </div>
+      </div>
+      <p className="mt-1 border-t border-souls-spirit/15 pt-1 text-xs text-souls-panel">
+        Reward{" "}
+        <strong className="font-semibold tabular-nums text-souls-spirit">{totalValue.toLocaleString("en-US")}</strong>
+      </p>
+    </div>
   );
 }
 
@@ -768,14 +992,18 @@ function validateChapterInput(input: string): {
     };
   }
 
-  const isBelowMin = chapter < MIN_CHAPTER || (chapter === MIN_CHAPTER && level < MIN_LEVEL);
+  const isBelowMin = chapter < MIN_CHAPTER || (chapter === MIN_CHAPTER && level < MIN_JOURNEY_LEVEL);
   const isAboveMax = chapter > MAX_CHAPTER || (chapter === MAX_CHAPTER && level > MAX_LEVEL);
 
   if (isBelowMin || isAboveMax) {
     return {
       valid: false,
-      message: `Allowed range is ${MIN_CHAPTER}-${MIN_LEVEL} to ${MAX_CHAPTER}-${MAX_LEVEL}.`,
+      message: `Allowed range is ${MIN_CHAPTER}-${MIN_JOURNEY_LEVEL} to ${MAX_CHAPTER}-${MAX_LEVEL}.`,
     };
+  }
+
+  if (!getLastClearedJourneyRates(`${chapter}-${level}`)) {
+    return { valid: false, message: "This Journey stage is not available." };
   }
 
   return {
@@ -783,18 +1011,6 @@ function validateChapterInput(input: string): {
     message: "ok",
     parsed: { chapter, level },
   };
-}
-
-function getSoulStoneIndex(chapter: number, level: number) {
-  const absoluteLevel = (chapter - MIN_CHAPTER) * 60 + level;
-
-  // User rule examples:
-  // 40-11 => 103, 40-12 => 104, 40-31 => 104, 40-32 => 105.
-  if (absoluteLevel <= 11) {
-    return 103;
-  }
-
-  return 104 + Math.floor((absoluteLevel - 12) / 20);
 }
 
 function StatCard({ label, value }: { label: string; value: string }) {
@@ -812,30 +1028,37 @@ function SoulStoneChestCard({
   onSetQuantity,
   onResetQuantity,
   perChestSoulStones,
+  additionalRates,
 }: {
   chest: SoulStoneChest;
   quantity: number;
   onSetQuantity: (chestId: string, nextQuantity: number) => void;
   onResetQuantity: (chestId: string) => void;
   perChestSoulStones: number | null;
+  additionalRates?: number[] | null;
 }) {
   const quantityInput = quantity > 0 ? String(quantity) : "";
 
   return (
-    <article className="flex flex-col rounded border border-souls-spirit/18 bg-souls-night p-3">
-      <img alt={chest.name} className="mx-auto aspect-square w-full max-w-[88px] object-contain" src={chest.imageUrl} />
-      <h3 className="mt-2 text-center text-xs font-semibold leading-tight text-souls-parchment">{chest.name}</h3>
-      <div className="mt-1 flex items-center justify-between gap-1.5">
-        <span className="inline-flex min-h-6 items-center rounded border border-souls-gold/65 bg-souls-gold/15 px-2 text-[11px] font-bold text-souls-gold">
-          Qty: {quantity}
-        </span>
-        <span className="inline-flex min-h-6 items-center rounded border border-souls-spirit/45 bg-souls-spirit/10 px-2 text-[11px] font-semibold text-souls-spirit">
-          {perChestSoulStones === null
-            ? "Set chapter"
-            : `${Math.floor(perChestSoulStones).toLocaleString("en-US")} / chest`}
-        </span>
+    <article className="flex min-w-0 flex-col rounded border border-souls-spirit/18 bg-souls-night p-2">
+      <div className="flex items-center gap-2">
+        <img alt={chest.name} className="aspect-square w-11 shrink-0 object-contain" src={chest.imageUrl} />
+        <div className="min-w-0">
+          <p className="text-xs font-semibold text-souls-panel">{chest.hours}h chest</p>
+          <p className="text-sm font-semibold tabular-nums text-souls-spirit">
+            {perChestSoulStones === null
+              ? "Set chapter"
+              : `${Math.floor(perChestSoulStones).toLocaleString("en-US")} / chest`}
+          </p>
+        </div>
       </div>
-      <div className="mt-2 grid grid-cols-[minmax(0,1fr)_2rem] gap-1.5">
+      {additionalRates && (
+        <p className="mt-1 text-xs leading-tight text-souls-panel">
+          Gold: {(additionalRates[0] * 60 * chest.hours).toLocaleString("en-US")} · Magic:{" "}
+          {(additionalRates[1] * 60 * chest.hours).toLocaleString("en-US")}
+        </p>
+      )}
+      <div className="mt-1.5 grid grid-cols-[minmax(0,1fr)_1.75rem] gap-1">
         <input
           className="min-h-8 min-w-0 rounded border border-souls-spirit/20 bg-souls-void/65 px-2 text-[11px] text-souls-parchment outline-none placeholder:text-souls-panel/55 focus:border-souls-spirit"
           inputMode="numeric"
@@ -865,7 +1088,8 @@ function SoulStoneChestCard({
         />
         <button
           aria-label={`Reset ${chest.name}`}
-          className="grid size-8 shrink-0 place-items-center rounded border border-souls-spirit/20 bg-souls-void/65 text-souls-panel transition hover:border-souls-gold hover:text-souls-gold disabled:cursor-not-allowed disabled:opacity-35"
+          tabIndex={-1}
+          className="grid size-7 shrink-0 place-items-center rounded border border-souls-spirit/20 bg-souls-void/65 text-souls-panel transition hover:border-souls-gold hover:text-souls-gold disabled:cursor-not-allowed disabled:opacity-35"
           disabled={quantity <= 0}
           onClick={() => onResetQuantity(chest.id)}
           type="button"
